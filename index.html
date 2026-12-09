@@ -101,7 +101,7 @@ summary{cursor:pointer;color:var(--muted);font-size:.9rem}
 @keyframes pulse{50%{opacity:.3}}
 @media (prefers-reduced-motion:reduce){.dot{animation:none}.prog i{transition:none}}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:max(0px,env(safe-area-inset-left,0px));padding-right:max(0px,env(safe-area-inset-right,0px))}
-nav .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr)}
+nav .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
 nav button{background:none;border:none;padding:10px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.78rem;color:var(--muted)}
 nav button svg{width:22px;height:22px}
 nav button[aria-current="page"]{color:var(--ink);font-weight:600}
@@ -156,6 +156,17 @@ nav button[aria-current="page"]{color:var(--ink);font-weight:600}
 .sdo{font-weight:600;font-size:.92rem;display:flex;gap:8px;align-items:center}
 .snum{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:.75rem;flex:none}
 .frame{font-family:var(--f-body);font-weight:500}
+.exq{font-size:.88rem;color:var(--muted);flex:1;min-width:0}
+.slot{background:var(--ink-soft);color:var(--ink);border-radius:4px;padding:0 4px;font-weight:600}
+.tpl h2{font-size:1.1rem}
+.pgroups{display:flex;flex-direction:column;gap:12px}
+.plist{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.plist li{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--bg);border-radius:8px;padding:6px 6px 6px 12px}
+.plist li span{min-width:0}
+.plist .spk{width:30px;height:30px}.plist .spk svg{width:15px;height:15px}
+.tdone{font-size:.8rem;padding:5px 12px}
+.tdone[aria-pressed="true"]{background:var(--ok-soft);color:var(--ok);border-color:var(--ok)}
+nav button{font-size:.72rem}
 .empty{text-align:center;color:var(--muted);padding:32px 8px}
 .note{font-size:.85rem;color:var(--muted)}
 </style>
@@ -166,6 +177,7 @@ nav button[aria-current="page"]{color:var(--ink);font-weight:600}
 <nav><div class="in">
   <button id="t-cards" data-tab="cards"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg>어휘 카드</button>
   <button id="t-answers" data-tab="answers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z"/><path d="M19 10a7 7 0 0 1-14 0M12 17v5"/></svg>답변 연습</button>
+  <button id="t-tpl" data-tab="tpl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h5M8 16h8"/></svg>만능 템플릿</button>
   <button id="t-list" data-tab="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>전체 목록</button>
 </div></nav>
 
@@ -335,6 +347,7 @@ function rAnswer(g){
       ${tipBlock(L.tips)}</div>
       <button class="btn good" id="markdone">연습 완료 ${S.doneId[L.id]?`(${S.doneId[L.id]}회 했음)`:''}</button>`}
   }else if(sec==='steps'){
+    h+=tplLink(g.tag);
     h+=structBlock(g.tag);
     h+=`<div class="card stack"><div class="row" style="justify-content:space-between;align-items:center"><span class="lbl">내 교정 답변에 적용하면</span>${spkBtn(L.corrected)}</div>
     <ol class="steps">${steps(L.corrected).map(([r,s])=>`<li><span class="role">${esc(r)}</span><div class="sline"><p>${esc(s)}</p>${spkBtn(s)}</div></li>`).join('')}</ol>
@@ -363,6 +376,47 @@ function structBlock(type){
 }
 function tipBlock(t){const x=tipText(t);return x?`<div class="tips"><b>포인트</b> · ${esc(x)}</div>`:''}
 function vrow(x,pick){return `<div class="v-row">${pick?`<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><span class="tag st-${stOf(x)}">${stLabel(x)}</span></div>`:''}<div class="w wrong">${esc(x.wrong)}</div><div class="r">${esc(x.right)}</div><div class="m">${esc(x.meaning)}</div>${vMeta(x)}${whyBlock(x)}${x.example?`<div class="exs">${esc(x.example)}</div>`:''}${pick?stPicker(x):''}</div>`}
+
+/* ---------- universal templates ---------- */
+let tf='전체',tplOpen={};
+const slotHtml=t=>esc(t).replace(/\[([^\]]+)\]/g,'<span class="slot">$1</span>');
+const sayable=t=>t.replace(/\[[^\]]*\]/g,' ... ').replace(/\s*\/\s*/g,'. ').replace(/~/g,' ... ').replace(/\(([^)]*)\)/g,'');
+function tplDone(t){return !!(S.tpl&&S.tpl[t.id])}
+function rTemplates(){
+  const T=D.templates||[];
+  if(!T.length)return `<p class="empty">아직 템플릿이 없어요.</p>`;
+  const types=['전체',...new Set(T.map(t=>t.type))];
+  const list=T.filter(t=>tf==='전체'||t.type===tf);
+  const done=T.filter(tplDone).length;
+  return `<div class="stack">
+  <div class="row" style="justify-content:space-between;align-items:baseline"><h2>만능 템플릿</h2><span class="stat">외움 ${done}/${T.length}</span></div>
+  <p class="note" style="margin:0">빈칸(<span class="slot">파란 부분</span>)만 바꾸면 어떤 문제에도 쓸 수 있는 틀이에요.</p>
+  <div class="chips">${types.map(t=>`<button class="chip" data-tf="${esc(t)}" aria-pressed="${tf===t}">${esc(t)}</button>`).join('')}</div>
+  ${list.map(rTpl).join('')}</div>`;
+}
+function rTpl(t){
+  const ex=t.example&&D.answers.find(a=>a.id===t.example);
+  const g=ex&&groups().find(x=>x.items.some(i=>i.a.id===ex.id));
+  let body='';
+  if(t.kind==='phrases'){
+    body=`<div class="pgroups">${(t.groups||[]).map(gr=>`<div><span class="lbl">${esc(gr.label)}</span><ul class="plist">${gr.items.map(it=>`<li><span>${esc(it)}</span>${spkBtn(sayable(it))}</li>`).join('')}</ul></div>`).join('')}</div>`;
+  }else{
+    const full=(t.lines||[]).map(l=>sayable(l.text)).join(' ');
+    body=`<div class="row" style="justify-content:flex-end">${spkBtn(full)}</div>
+    <ol class="ssteps">${(t.lines||[]).map((l,i)=>`<li><div class="sdo"><span class="snum">${i+1}</span>${esc(l.label)}</div><div class="sline"><p class="frame">${slotHtml(l.text)}</p></div></li>`).join('')}</ol>`;
+    if(ex){body+=`<details${tplOpen[t.id]?' open':''} data-tdet="${esc(t.id)}"><summary>내 교정 답변에 적용한 예시${ex.source?` (${esc(ex.source)})`:''}</summary>
+      <div class="stack" style="margin-top:8px"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><span class="exq">${esc(titleOf(ex.question))}</span>${spkBtn(ex.corrected)}</div>
+      <p class="model" style="margin:0">${esc(ex.corrected)}</p>${g?`<button class="btn" data-jump="${esc(g.key)}">이 문제 연습하러 가기</button>`:''}</div></details>`}
+  }
+  return `<article class="card stack tpl" id="tpl-${esc(t.id)}">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span class="tag">${esc(t.type)}${t.question_no?` · ${esc(t.question_no)}`:''}</span>
+    <button class="chip tdone" data-tpldone="${esc(t.id)}" aria-pressed="${tplDone(t)}">${tplDone(t)?'✓ 외웠어요':'외웠어요'}</button></div>
+    <h2>${esc(t.title)}</h2>${t.when?`<div class="meta">쓰는 곳 · ${esc(t.when)}</div>`:''}
+    ${body}
+    ${t.tips?`<div class="tips"><b>팁</b> · ${esc(t.tips)}</div>`:''}
+  </article>`;
+}
+function tplLink(type){const t=(D.templates||[]).find(x=>x.type===type&&x.kind==='answer');return t?`<button class="btn" data-gotpl="${esc(t.id)}">만능 템플릿으로 보기 · ${esc(t.title)}</button>`:''}
 
 /* ---------- list ---------- */
 const PROMPT=`오늘 교정해 준 어휘와 답변을 아래 JSON 형식으로만 정리해 줘. 다른 설명은 빼고 JSON만 줘.
@@ -421,7 +475,8 @@ function migrate3(){
   S.mig=3;save();
 }
 function mergeStruct(base,add){if(!Array.isArray(add.structure))return 0;base.structure=base.structure||[];let n=0;for(const st of add.structure){if(!st||!st.type)continue;const i=base.structure.findIndex(x=>(st.id&&x.id===st.id)||x.type===st.type);if(i<0)base.structure.push(st);else if(JSON.stringify(base.structure[i])!==JSON.stringify(st))base.structure[i]=st;else continue;n++}return n}
-function mergeInto(base,add){mergeStruct(base,add);
+function mergeTpl(base,add){if(!Array.isArray(add.templates))return 0;base.templates=base.templates||[];let n=0;for(const t of add.templates){if(!t||!t.id)continue;const i=base.templates.findIndex(x=>x.id===t.id);if(i<0)base.templates.push(t);else if(JSON.stringify(base.templates[i])!==JSON.stringify(t))base.templates[i]=t;else continue;n++}return n}
+function mergeInto(base,add){mergeStruct(base,add);mergeTpl(base,add);
   ensureIds(base);const vm=new Map(base.vocab.map(v=>[vid(v),v])),vi=new Map(base.vocab.map(v=>[v.id,v])),vw=new Map(base.vocab.map(v=>[v.wrong,v])),am=new Map(base.answers.map(a=>[akey(a),a])),ai=new Map(base.answers.map(a=>[a.id,a]));let nv=0,na=0,nu=0;
   for(const v of add.vocab||[]){if(!(v&&v.wrong&&v.right))continue;const ex=(v.id&&vi.get(v.id))||vm.get(vid(v))||vw.get(String(v.wrong));
     if(!ex){const o={wrong:String(v.wrong),right:String(v.right),meaning:String(v.meaning||''),example:String(v.example||'')};for(const f of ['category','type','source','why_wrong','why_better'])if(v[f])o[f]=String(v[f]);o.id=v.id?String(v.id):'h'+hid(vid(o));base.vocab.push(o);vm.set(vid(o),o);vi.set(o.id,o);vw.set(o.wrong,o);nv++;continue}
@@ -461,7 +516,7 @@ function rList(){
 /* ---------- render ---------- */
 function render(){
   const app=document.getElementById('app');
-  app.innerHTML=S.tab==='cards'?rCards():S.tab==='answers'?rAnswers():rList();
+  app.innerHTML=S.tab==='cards'?rCards():S.tab==='answers'?rAnswers():S.tab==='tpl'?rTemplates():rList();
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===S.tab?'page':'false'));
   const learned=D.vocab.filter(v=>stOf(v)==='known').length;
   document.getElementById('hstat').textContent=`외움 ${learned}/${D.vocab.length}`;
@@ -476,6 +531,9 @@ document.addEventListener('click',async e=>{
   if(t.dataset.af){S.af=t.dataset.af;save();render();return}
   if(t.dataset.open!==undefined){openAns=t.dataset.open;sec='practice';attempt='';const g=groups().find(x=>x.key===openAns);if(g)g.latest.a._show=false;window.scrollTo(0,0);render();return}
   if(t.dataset.setst){const v=D.vocab.find(x=>x.id===t.dataset.id);if(v){setStatus(v,t.dataset.setst);if(S.tab==='cards'&&cur&&cur.id===v.id)pinned=v.id}render();return}
+  if(t.dataset.tf){tf=t.dataset.tf;render();return}
+  if(t.dataset.tpldone){S.tpl=S.tpl||{};if(S.tpl[t.dataset.tpldone])delete S.tpl[t.dataset.tpldone];else S.tpl[t.dataset.tpldone]=Date.now();save();render();return}
+  if(t.dataset.gotpl){S.tab='tpl';tf='전체';save();render();const el=document.getElementById('tpl-'+t.dataset.gotpl);if(el)el.scrollIntoView();return}
   if(t.dataset.lf){lf=t.dataset.lf;render();return}
   if(t.dataset.cf){cf=t.dataset.cf;render();return}
   if(t.dataset.sec){stopMic();sec=t.dataset.sec;render();return}
@@ -506,6 +564,7 @@ document.addEventListener('click',async e=>{
 });
 function stopMic(){if(dict&&listening){try{dict.stop()}catch(e){}}listening=false}
 
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.tdet)tplOpen[d.dataset.tdet]=d.open},true);
 document.addEventListener('change',async e=>{
   if(e.target.id!=='impfile')return;
   const fs=[...e.target.files];if(!fs.length)return;
@@ -562,7 +621,7 @@ fetch('data.enc.json').then(r=>r.json()).then(async enc=>{
   };
   render();
 })();
-const APP_VERSION='v10 (11/22)';
+const APP_VERSION='v11 (12/09)';
 if('serviceWorker' in navigator){
   const hadController=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController&&!reloaded){reloaded=true;location.reload()}});
