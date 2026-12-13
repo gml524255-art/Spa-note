@@ -156,6 +156,7 @@ nav button[aria-current="page"]{color:var(--ink);font-weight:600}
 .sdo{font-weight:600;font-size:.92rem;display:flex;gap:8px;align-items:center}
 .snum{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:.75rem;flex:none}
 .frame{font-family:var(--f-body);font-weight:500}
+.rbadge{background:var(--pen-soft);color:var(--pen)}
 .rankrow{display:grid;grid-template-columns:22px minmax(0,7.5em) 1fr 30px;gap:8px;align-items:center;border:0;background:none;padding:4px 0;text-align:left;width:100%}
 .rk{font-family:var(--f-mono);font-size:.75rem;color:var(--muted)}.rn{font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rb{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.rb i{display:block;height:100%;background:var(--pen)}
@@ -417,10 +418,11 @@ function rStructCard(st){
   <ol class="ssteps">${st.steps.map(x=>`<li><div class="sdo"><span class="snum">${esc(x.step)}</span>${esc(x.do)}</div><div class="sline"><p class="frame">${esc(x.frame)}</p>${spkBtn(sayable(x.frame))}</div></li>`).join('')}</ol>
   ${st.tips?`<div class="tips"><b>팁</b> · ${esc(st.tips)}</div>`:''}</article>`;
 }
-function rVt(v){
+function rVt(v,badge){
   const ctx=isCtx(v);
   return `<article class="card stack tpl" id="vt-${esc(v.id)}">
-    <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span class="tag">${esc(v.type||'공통')}</span><span class="tag st-${stOf(v)}">${stLabel(v)}</span></div>
+    <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span class="row" style="gap:6px">${badge?`<span class="tag rbadge">${esc(badge)}</span>`:''}<span class="tag">${esc(v.type||'공통')}</span></span><span class="tag st-${stOf(v)}">${stLabel(v)}</span></div>
+    ${v.source&&!/^만능 템플릿/.test(v.source)?`<div class="meta">${esc(v.source)}${v.category?` · ${esc(v.category)}`:''}</div>`:''}
     <h2>${esc(v.meaning)}</h2>
     ${ctx?`<div class="meta">쓰는 상황 · ${esc(v.wrong.replace(/^\(|\)$/g,''))}</div>`:`<div><span class="lbl">자주 한 실수</span><div class="wrong">${esc(v.wrong)}</div></div>`}
     <div class="sline"><p class="right" style="font-size:1.1rem;margin:0">${esc(v.right)}</p>${spkBtn(sayable(v.right))}</div>
@@ -454,25 +456,52 @@ function rTpl(t){
 function tplLink(type){const vt=D.vocab.find(v=>v.category==='만능 템플릿'&&v.type===type&&vtSec(v)==='유형별 틀');if(vt)return `<button class="btn" data-gotplv="${esc(vt.id)}">만능 템플릿으로 보기 · ${esc(vt.meaning)}</button>`;const t=(D.templates||[]).find(x=>x.type===type&&x.kind==='answer');return t?`<button class="btn" data-gotpl="${esc(t.id)}">만능 템플릿으로 보기 · ${esc(t.title)}</button>`:''}
 
 /* ---------- repeated mistakes ---------- */
-let rf='전체';
+let rf='now';
 const REP_RE=/(이어|부터)[^)]*반복|\d+\s*번(째)?\s*(반복|혼동)|(세|네|다섯) 번째 (반복|혼동)|번째 반복/;
 const isRep=v=>v.category!=='만능 템플릿'&&REP_RE.test((v.why_wrong||'')+' '+(v.wrong||''));
 function repTimes(v){const t=(v.why_wrong||'')+' '+(v.wrong||'');const m=t.match(/(\d+)\s*번(?:째)?\s*(?:반복|혼동)|(세|네|다섯) 번째/);if(!m)return 0;return m[1]?+m[1]:({세:3,네:4,다섯:5})[m[2]]}
+const REP_N=12;
+let repCache=null;
+function repPool(){
+  if(repCache&&repCache.n===D.vocab.length+D.answers.length)return repCache.list;
+  const out=[],seen=new Set(),add=(v,why,tier)=>{if(!v||seen.has(v.id))return;seen.add(v.id);out.push({v,why,tier})};
+  const N=t=>String(t||'').toLowerCase().replace(/\s+/g,' ');
+  // 1) 정리된 TOP
+  D.vocab.filter(v=>v.category==='만능 템플릿'&&vtSec(v)==='반복 실수 TOP').forEach(v=>add(v,'반복 실수 TOP','top'));
+  // 2) 자료에 반복으로 표시된 실수
+  D.vocab.filter(isRep).sort((x,y)=>repTimes(y)-repTimes(x)).forEach(v=>add(v,repTimes(v)?`${repTimes(v)}번째 반복`:'반복 표시','rep'));
+  // 3) 여러 답변에서 되풀이된 실수 (내 답변엔 있고 교정 답변엔 없는 표현)
+  const gs=groups();
+  const multi=D.vocab.filter(v=>v.category!=='만능 템플릿'&&!isCtx(v)&&!/\((지문|[^)]*말할 때)/.test(v.wrong)).map(v=>{
+    const cs=coreOf(v.wrong);if(!cs.length)return null;
+    const n=gs.filter(g=>g.items.some(({a})=>cs.some(c=>N(a.my_answer).includes(c)&&!N(a.corrected).includes(c)))).length;
+    return n>=2?{v,n}:null}).filter(Boolean).sort((x,y)=>y.n-x.n);
+  multi.forEach(({v,n})=>add(v,`답변 ${n}곳에서 나옴`,'multi'));
+  // 4) 가장 자주 틀리는 유형의 나머지 실수
+  const cats={};D.vocab.forEach(v=>{if(v.category&&v.category!=='만능 템플릿')cats[v.category]=(cats[v.category]||0)+1});
+  const crank=Object.keys(cats).sort((x,y)=>cats[y]-cats[x]);
+  D.vocab.filter(v=>v.category!=='만능 템플릿'&&!isCtx(v)).sort((x,y)=>crank.indexOf(x.category)-crank.indexOf(y.category)).forEach(v=>add(v,`자주 틀리는 유형 · ${v.category}`,'cat'));
+  repCache={n:D.vocab.length+D.answers.length,list:out};
+  return out;
+}
 function rRepeat(){
-  const TOP=D.vocab.filter(v=>v.category==='만능 템플릿'&&vtSec(v)==='반복 실수 TOP');
-  const REP=D.vocab.filter(isRep).sort((a,b)=>repTimes(b)-repTimes(a));
+  const pool=repPool();
+  const left=pool.filter(x=>stOf(x.v)!=='known');
+  const show=left.slice(0,REP_N);
+  const doneRep=pool.filter(x=>x.tier!=='cat'&&stOf(x.v)==='known').length,allRep=pool.filter(x=>x.tier!=='cat').length;
   const cats={};D.vocab.forEach(v=>{if(v.category&&v.category!=='만능 템플릿')cats[v.category]=(cats[v.category]||0)+1});
   const rank=Object.entries(cats).sort((a,b)=>b[1]-a[1]);const max=rank.length?rank[0][1]:1;
-  const kn=TOP.filter(v=>stOf(v)==='known').length;
-  const secs=[['전체','전체'],['top',`TOP ${TOP.length}`],['rep',`반복 표시 ${REP.length}`],['rank','실수 유형 순위']];
   let h=`<div class="stack">
-  <div class="row" style="justify-content:space-between;align-items:baseline"><h2>반복 실수</h2><span class="stat">TOP 외움 ${kn}/${TOP.length}</span></div>
-  <p class="note" style="margin:0">여러 번 되풀이한 실수만 모았어요. 시험 직전에는 이 탭만 보세요.</p>
-  <div class="chips">${secs.map(([k,l])=>`<button class="chip" data-rf="${k}" aria-pressed="${rf===k}">${esc(l)}</button>`).join('')}</div>`;
-  if(rf==='전체'||rf==='top'){h+=`<h3 class="sech">반복 실수 TOP <span class="stat">${TOP.length}개 · 정리된 고정 틀</span></h3>${TOP.map(rVt).join('')||'<p class="empty">아직 없어요.</p>'}`}
-  if(rf==='전체'||rf==='rep'){h+=`<h3 class="sech">자료에 "반복"으로 표시된 실수 <span class="stat">${REP.length}개 · 횟수 많은 순</span></h3><div class="list">${REP.map(x=>vrow(x,true)).join('')||'<p class="empty">아직 없어요.</p>'}</div>`}
-  if(rf==='전체'||rf==='rank'){h+=`<h3 class="sech">실수 유형 순위 <span class="stat">누르면 전체 목록에서 모아 봐요</span></h3>
-    <div class="card stack">${rank.map(([c,n],i)=>`<button class="rankrow" data-gocat="${esc(c)}"><span class="rk">${i+1}</span><span class="rn">${esc(c)}</span><span class="rb"><i style="width:${Math.round(n/max*100)}%"></i></span><span class="rc">${n}</span></button>`).join('')}</div>`}
+  <div class="row" style="justify-content:space-between;align-items:baseline"><h2>반복 실수</h2><span class="stat">외움 ${doneRep}/${allRep}</span></div>
+  <p class="note" style="margin:0">지금 외울 반복 실수 ${show.length}개만 보여 줘요. <b>외움</b>으로 넘기면 사라지고 다음 반복 실수가 채워져요.</p>
+  <div class="chips">${[['now','지금 외울 것'],['rank','실수 유형 순위']].map(([k,l])=>`<button class="chip" data-rf="${k}" aria-pressed="${rf===k}">${l}</button>`).join('')}</div>
+  ${lastAct&&S.tab==='rep'?`<div class="undo"><span>‘${esc(lastAct.word)}’ → ${ST[lastAct.to]||lastAct.to}</span><button id="undo">되돌리기</button></div>`:''}`;
+  if(rf!=='rank'){
+    h+=show.length?show.map(x=>rVt(x.v,x.why)).join(''):`<div class="card empty">반복 실수를 모두 외웠어요! 🎉</div>`;
+    if(left.length>REP_N)h+=`<p class="note" style="text-align:center">다음 차례 ${left.length-REP_N}개가 기다리고 있어요.</p>`;
+  }else{
+    h+=`<div class="card stack"><span class="note">누르면 전체 목록에서 그 유형만 모아 봐요</span>${rank.map(([c,n],i)=>`<button class="rankrow" data-gocat="${esc(c)}"><span class="rk">${i+1}</span><span class="rn">${esc(c)}</span><span class="rb"><i style="width:${Math.round(n/max*100)}%"></i></span><span class="rc">${n}</span></button>`).join('')}</div>`;
+  }
   return h+'</div>';
 }
 
@@ -724,7 +753,7 @@ fetch('data.enc.json').then(r=>r.json()).then(async enc=>{
   };
   render();
 })();
-const APP_VERSION='v14 (12/13)';
+const APP_VERSION='v15 (12/13)';
 if('serviceWorker' in navigator){
   const hadController=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController&&!reloaded){reloaded=true;location.reload()}});
