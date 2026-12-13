@@ -156,6 +156,7 @@ nav button[aria-current="page"]{color:var(--ink);font-weight:600}
 .sdo{font-weight:600;font-size:.92rem;display:flex;gap:8px;align-items:center}
 .snum{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:.75rem;flex:none}
 .frame{font-family:var(--f-body);font-weight:500}
+.sech{font-family:var(--f-display);font-size:1rem;margin:8px 0 0;display:flex;gap:8px;align-items:baseline}
 .exq{font-size:.88rem;color:var(--muted);flex:1;min-width:0}
 .slot{background:var(--ink-soft);color:var(--ink);border-radius:4px;padding:0 4px;font-weight:600}
 .tpl h2{font-size:1.1rem}
@@ -231,7 +232,7 @@ function pickCard(){
   const min=Math.min(...p.map(rank));const c=p.filter(v=>rank(v)===min&&v!==cur);
   const from=c.length?c:(p.length>1?p.filter(v=>v!==cur):p);cur=from[Math.floor(Math.random()*from.length)];revealed=false;
 }
-function whyBlock(v){if(!v.why_wrong&&!v.why_better)return'';return `<div class="why">${v.why_wrong?`<div class="why-bad"><b>교정 전이 안 좋은 이유</b><p>${esc(v.why_wrong)}</p></div>`:''}${v.why_better?`<div class="why-good"><b>교정 후가 더 좋은 이유</b><p>${esc(v.why_better)}</p></div>`:''}</div>`}
+function whyBlock(v,L){L=L||['교정 전이 안 좋은 이유','교정 후가 더 좋은 이유'];const nw=x=>x&&String(x).trim()!=='—'&&String(x).trim()!=='-';if(!nw(v.why_wrong)&&!nw(v.why_better))return'';v={...v,why_wrong:nw(v.why_wrong)?v.why_wrong:'',why_better:nw(v.why_better)?v.why_better:''};return `<div class="why">${v.why_wrong?`<div class="why-bad"><b>${L[0]}</b><p>${esc(v.why_wrong)}</p></div>`:''}${v.why_better?`<div class="why-good"><b>${L[1]}</b><p>${esc(v.why_better)}</p></div>`:''}</div>`}
 function vMeta(v){const a=[v.category,v.type,v.source].filter(Boolean);return a.length?`<div class="vmeta">${v.category?`<span class="cat">${esc(v.category)}</span>`:''}${[v.type,v.source].filter(Boolean).map(x=>`<span>${esc(x)}</span>`).join('<i>·</i>')}</div>`:''}
 function srcLinks(v){const g=sourcesFor(v);return g.length?`<div><span class="lbl">이 실수가 나온 문제</span><div class="srcs">${g.map(x=>`<button class="src" data-jump="${esc(x.key)}"><span class="tag">${esc(x.tag)}</span>${esc(x.title)}</button>`).join('')}</div></div>`:''}
 function rCards(){
@@ -247,15 +248,15 @@ function rCards(){
   if(!cur){h+=`<div class="card empty">이 묶음에 남은 카드가 없어요.<br>다른 분류를 골라 보세요.</div></div>`;return h}
   const s=stOf(cur);
   h+=`<div class="card stack">
-    <div class="row" style="justify-content:space-between;align-items:center"><span class="lbl">내가 한 실수</span><span class="tag st-${s}">${stLabel(cur)}</span></div>
+    <div class="row" style="justify-content:space-between;align-items:center"><span class="lbl">${isCtx(cur)?'쓰는 상황':'내가 한 실수'}</span><span class="tag st-${s}">${stLabel(cur)}</span></div>
     ${stPicker(cur)}
-    <div class="wrong meaning">${esc(cur.wrong)}</div>
+    ${isCtx(cur)?`<div class="meaning" style="color:var(--muted)">${esc(cur.wrong)}</div>`:`<div class="wrong meaning">${esc(cur.wrong)}</div>`}
     <div><span class="lbl">뜻</span><div class="meaning">${esc(cur.meaning)}</div></div>
     ${vMeta(cur)}`;
   if(!revealed){h+=`<button class="reveal" id="reveal">올바른 표현을 떠올린 뒤 눌러 확인</button></div>`}
   else{
     h+=`<div><span class="lbl">올바른 표현</span><div class="right">${esc(cur.right)}</div></div>
-    ${whyBlock(cur)}
+    ${whyBlock(cur,isCtx(cur)?['주의할 점','이렇게 하면 좋은 이유']:null)}
     <div class="ex"><p>${esc(cur.example)}</p>${spkBtn(cur.example)}</div>${srcLinks(cur)}</div>`;
     h+= s==='known'
       ? `<div class="row"><button class="btn bad" id="no">다시 외우기</button><button class="btn good" id="keep">계속 외움</button></div>`
@@ -382,17 +383,45 @@ let tf='전체',tplOpen={};
 const slotHtml=t=>esc(t).replace(/\[([^\]]+)\]/g,'<span class="slot">$1</span>');
 const sayable=t=>t.replace(/\[[^\]]*\]/g,' ... ').replace(/\s*\/\s*/g,'. ').replace(/~/g,' ... ').replace(/\(([^)]*)\)/g,'');
 function tplDone(t){return !!(S.tpl&&S.tpl[t.id])}
+const TSEC=['전체','유형별 틀','만능 소재','만능 표현','반복 실수 TOP','기본 틀'];
+const isCtx=v=>/^\(/.test(String(v.wrong||''));
+function vtSec(v){const m=String(v.source||'').match(/만능 템플릿:\s*(.+)$/);return m?m[1].trim():'기타'}
 function rTemplates(){
-  const T=D.templates||[];
-  if(!T.length)return `<p class="empty">아직 템플릿이 없어요.</p>`;
-  const types=['전체',...new Set(T.map(t=>t.type))];
-  const list=T.filter(t=>tf==='전체'||t.type===tf);
-  const done=T.filter(tplDone).length;
-  return `<div class="stack">
-  <div class="row" style="justify-content:space-between;align-items:baseline"><h2>만능 템플릿</h2><span class="stat">외움 ${done}/${T.length}</span></div>
-  <p class="note" style="margin:0">빈칸(<span class="slot">파란 부분</span>)만 바꾸면 어떤 문제에도 쓸 수 있는 틀이에요.</p>
-  <div class="chips">${types.map(t=>`<button class="chip" data-tf="${esc(t)}" aria-pressed="${tf===t}">${esc(t)}</button>`).join('')}</div>
-  ${list.map(rTpl).join('')}</div>`;
+  const V=D.vocab.filter(v=>v.category==='만능 템플릿'),T=D.templates||[],ST=(D.structure||[]).filter(x=>x.type==='만능 소재'||x.type==='만능 표현');
+  const secs=TSEC.filter(k=>k==='전체'||(k==='기본 틀'?T.length:V.some(v=>vtSec(v)===k)));
+  if(!secs.includes(tf))tf='전체';
+  const known=V.filter(v=>stOf(v)==='known').length+T.filter(tplDone).length;
+  let h=`<div class="stack">
+  <div class="row" style="justify-content:space-between;align-items:baseline"><h2>만능 템플릿</h2><span class="stat">외움 ${known}/${V.length+T.length}</span></div>
+  <p class="note" style="margin:0">문제가 달라도 그대로 쓰는 틀·소재·표현과, 여러 번 반복된 실수를 모았어요.</p>
+  <div class="chips">${secs.map(k=>`<button class="chip" data-tf="${esc(k)}" aria-pressed="${tf===k}">${esc(k)}${k==='전체'?'':` ${k==='기본 틀'?T.length:V.filter(v=>vtSec(v)===k).length}`}</button>`).join('')}</div>`;
+  for(const k of TSEC.slice(1)){
+    if(tf!=='전체'&&tf!==k)continue;
+    if(k==='기본 틀'){if(T.length)h+=`<h3 class="sech">기본 틀 <span class="stat">유형별 빈칸 틀 + 공통 표현</span></h3>${T.map(rTpl).join('')}`;continue}
+    const items=V.filter(v=>vtSec(v)===k);if(!items.length)continue;
+    const st=k==='만능 소재'?ST.find(x=>x.type==='만능 소재'):k==='만능 표현'?ST.find(x=>x.type==='만능 표현'):null;
+    h+=`<h3 class="sech">${esc(k)} <span class="stat">${items.length}개</span></h3>`;
+    if(st)h+=rStructCard(st);
+    h+=items.map(rVt).join('');
+  }
+  return h+'</div>';
+}
+function rStructCard(st){
+  return `<article class="card stack tpl"><span class="tag" style="align-self:flex-start">${esc(st.id)} · ${esc(st.type)}</span>
+  <ol class="ssteps">${st.steps.map(x=>`<li><div class="sdo"><span class="snum">${esc(x.step)}</span>${esc(x.do)}</div><div class="sline"><p class="frame">${esc(x.frame)}</p>${spkBtn(sayable(x.frame))}</div></li>`).join('')}</ol>
+  ${st.tips?`<div class="tips"><b>팁</b> · ${esc(st.tips)}</div>`:''}</article>`;
+}
+function rVt(v){
+  const ctx=isCtx(v);
+  return `<article class="card stack tpl" id="vt-${esc(v.id)}">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span class="tag">${esc(v.type||'공통')}</span><span class="tag st-${stOf(v)}">${stLabel(v)}</span></div>
+    <h2>${esc(v.meaning)}</h2>
+    ${ctx?`<div class="meta">쓰는 상황 · ${esc(v.wrong.replace(/^\(|\)$/g,''))}</div>`:`<div><span class="lbl">자주 한 실수</span><div class="wrong">${esc(v.wrong)}</div></div>`}
+    <div class="sline"><p class="right" style="font-size:1.1rem;margin:0">${esc(v.right)}</p>${spkBtn(sayable(v.right))}</div>
+    ${whyBlock(v,ctx?['주의할 점','이렇게 하면 좋은 이유']:null)}
+    ${v.example?`<div class="ex"><p>${esc(v.example)}</p>${spkBtn(v.example)}</div>`:''}
+    ${stPicker(v)}
+  </article>`;
 }
 function rTpl(t){
   const ex=t.example&&D.answers.find(a=>a.id===t.example);
@@ -416,7 +445,7 @@ function rTpl(t){
     ${t.tips?`<div class="tips"><b>팁</b> · ${esc(t.tips)}</div>`:''}
   </article>`;
 }
-function tplLink(type){const t=(D.templates||[]).find(x=>x.type===type&&x.kind==='answer');return t?`<button class="btn" data-gotpl="${esc(t.id)}">만능 템플릿으로 보기 · ${esc(t.title)}</button>`:''}
+function tplLink(type){const vt=D.vocab.find(v=>v.category==='만능 템플릿'&&v.type===type&&vtSec(v)==='유형별 틀');if(vt)return `<button class="btn" data-gotplv="${esc(vt.id)}">만능 템플릿으로 보기 · ${esc(vt.meaning)}</button>`;const t=(D.templates||[]).find(x=>x.type===type&&x.kind==='answer');return t?`<button class="btn" data-gotpl="${esc(t.id)}">만능 템플릿으로 보기 · ${esc(t.title)}</button>`:''}
 
 /* ---------- list ---------- */
 const PROMPT=`오늘 교정해 준 어휘와 답변을 아래 JSON 형식으로만 정리해 줘. 다른 설명은 빼고 JSON만 줘.
@@ -533,7 +562,8 @@ document.addEventListener('click',async e=>{
   if(t.dataset.setst){const v=D.vocab.find(x=>x.id===t.dataset.id);if(v){setStatus(v,t.dataset.setst);if(S.tab==='cards'&&cur&&cur.id===v.id)pinned=v.id}render();return}
   if(t.dataset.tf){tf=t.dataset.tf;render();return}
   if(t.dataset.tpldone){S.tpl=S.tpl||{};if(S.tpl[t.dataset.tpldone])delete S.tpl[t.dataset.tpldone];else S.tpl[t.dataset.tpldone]=Date.now();save();render();return}
-  if(t.dataset.gotpl){S.tab='tpl';tf='전체';save();render();const el=document.getElementById('tpl-'+t.dataset.gotpl);if(el)el.scrollIntoView();return}
+  if(t.dataset.gotplv){S.tab='tpl';tf='유형별 틀';save();render();const el=document.getElementById('vt-'+t.dataset.gotplv);if(el)el.scrollIntoView();return}
+  if(t.dataset.gotpl){S.tab='tpl';tf='기본 틀';save();render();const el=document.getElementById('tpl-'+t.dataset.gotpl);if(el)el.scrollIntoView();return}
   if(t.dataset.lf){lf=t.dataset.lf;render();return}
   if(t.dataset.cf){cf=t.dataset.cf;render();return}
   if(t.dataset.sec){stopMic();sec=t.dataset.sec;render();return}
@@ -621,7 +651,7 @@ fetch('data.enc.json').then(r=>r.json()).then(async enc=>{
   };
   render();
 })();
-const APP_VERSION='v11 (12/09)';
+const APP_VERSION='v12 (12/13)';
 if('serviceWorker' in navigator){
   const hadController=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController&&!reloaded){reloaded=true;location.reload()}});
